@@ -66,7 +66,7 @@ const Journal=(()=>{
      (newest.length?section(active||(keyword?'検索結果':'新着記事'),newest,true):'')+
      (phone?(rest.length?'<button id="jr-more">もっと見る　↓</button>':''):
        [...new Set(rest.map(p=>p.category))].map(n=>{const group=rest.filter(x=>x.category===n);return section(n,active?group:group.slice(0,4))}).join(''))+
-     (visible.length?'':'<p class="jr-empty">'+(keyword?'条件に合う記事が見つからなかった':'まだ記事はない')+'</p>');
+     (visible.length?'':'<p class="jr-empty" role="status">'+(keyword?'条件に合う記事が見つかりませんでした':'準備中。')+'</p>');
    root.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{limit=3;listing(b.dataset.cat,keyword);window.scrollTo(0,0)});
    if(keyword)el('jr-clear').onclick=()=>{mobileSearchInput.value=searchInput.value='';searchClear.style.display='none';listing()};
    const more=el('jr-more');
