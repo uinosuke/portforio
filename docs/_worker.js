@@ -109,7 +109,8 @@ const reply=(data,status=200)=>Response.json(data,{status,headers:{
 const fail=status=>reply({},status);
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const join=" FROM posts p JOIN editions e ON e.post_id=p.id ";
-const fields="p.id,p.title,p.created,p.visible,p.revision,e.category,e.tags,e.ai,COALESCE(NULLIF(e.summary,''),substr(p.body,1,130)) AS summary,length(e.image)>0 AS hasImage";
+const excerpt="COALESCE(NULLIF(e.summary,''),substr(p.body,1,130) || CASE WHEN length(p.body)>130 THEN '…' ELSE '' END)";
+const fields="p.id,p.title,p.created,p.visible,p.revision,e.category,e.tags,e.ai,"+excerpt+" AS summary,length(e.image)>0 AS hasImage";
 const site="imarogu";
 function values(v){
   if(!v || typeof v!=="object")return;
@@ -161,6 +162,17 @@ async function articles(request,env,admin=false){
   if(!request.headers.get("Content-Type")?.startsWith("application/json")||Number(request.headers.get("Content-Length"))>1500000)return fail(400);
   const v=await request.json().catch(()=>null);
   if(!v||typeof v!=="object")return fail(400);
+  if(method==="DELETE"){
+    const id=route.slice(1);
+    if(!uuid.test(id)||!Number.isSafeInteger(v.revision)||v.confirm!==id)return fail(400);
+    // Both statements run in one D1 transaction. A stale page cannot remove a newer revision.
+    const where="id=? AND site=? AND revision=? AND visible=0";
+    const [,removed]=await db.batch([
+      stmt("DELETE FROM editions WHERE post_id IN (SELECT id FROM posts WHERE "+where+")",id,site,v.revision),
+      stmt("DELETE FROM posts WHERE "+where,id,site,v.revision)
+    ]);
+    return removed.meta.changes===1?reply({deleted:id}):fail(409);
+  }
   if(method==="PATCH"&&uuid.test(route.slice(1))&&typeof v.visible==="boolean"&&Number.isSafeInteger(v.revision)){
     const row=await stmt("UPDATE posts SET visible=?,revision=revision+1 WHERE id=? AND site=? AND revision=? RETURNING id",+v.visible,route.slice(1),site,v.revision).first();
     return row?link(row.id):fail(409);

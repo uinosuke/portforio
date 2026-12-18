@@ -95,6 +95,21 @@ const Journal=(()=>{
     rows.map(a=>'<div class="jr-admin-row"><div><small>'+(a.visible?'公開中':'非公開')+'　'+esc(a.created.slice(0,10))+'　'+esc(a.category)+'</small><strong>'+esc(a.title)+'</strong></div><button>編集</button><button>'+(a.visible?'非公開にする':'再公開する')+'</button></div>').join('');
    root.querySelectorAll('.jr-admin-row').forEach((node,i)=>{
      const a=rows[i],path='/'+a.id,[edit,toggle]=node.querySelectorAll('button');
+     if(!a.visible){
+       const remove=document.createElement('button');
+       remove.textContent='完全に削除';
+       remove.style.color='var(--primary)';
+       node.append(remove);
+       remove.onclick=async()=>{
+         if(!requireAdminToken()||!confirm('「'+a.title+'」を完全に削除しますか？\n\n本文、画像、出典を福トピから削除します。この操作は元に戻せません。'))return;
+         remove.disabled=toggle.disabled=edit.disabled=true;
+         try{
+           await adminRequest(path,'DELETE',{revision:a.revision,confirm:a.id});
+           loading=null;boxes.forEach(b=>b.replaceChildren());
+           if(location.hash==='#journal/manage')await show();
+         }catch(e){alert(e.message)}finally{remove.disabled=toggle.disabled=edit.disabled=false}
+       };
+     }
      edit.onclick=async()=>{
        try{
          const item=await adminRequest(path);
@@ -131,7 +146,7 @@ const Journal=(()=>{
        const post=await r.json();
        if(version!==n)return;
        root.innerHTML='<article class="jr-detail"><a href="#journal">← '+esc(NAME)+'に戻る</a><p>'+esc(post.category)+'　'+esc(post.created.slice(0,10))+'</p><h1>'+esc(post.title)+'</h1>'+
-        (post.hasImage?'<figure>'+thumb(post)+(post.ai?'<figcaption>AIによるイメージ画像</figcaption>':'')+'</figure>':'')+
+        (post.hasImage?'<figure>'+thumb(post)+'</figure>':'')+
         '<div class="fe-body">'+clean(post.html||blocks(post.body))+'</div>'+
         (/^https:\/\/\S+$/.test(post.source)?'<a rel="noopener noreferrer" target="_blank" href="'+esc(post.source)+'">出典を読む ↗</a>':'')+'</article>';
        load().then(rows=>{

@@ -30,12 +30,13 @@ window.FieldEditor=(()=>{
      (api.save?'<button data-act="save">下書き保存</button>':'')+'<button class="fe-main" data-act="post">'+esc(api.postLabel||(page?'変更を保存':'投稿する'))+'</button></div>'+
      '<div class="fe-layout '+(page?'fixed':'')+'"><div class="fe-card"><div class="fe-tools"><select aria-label="書式"><option value="p">段落</option><option value="h2">見出し 2</option><option value="h3">見出し 3</option></select>'+
       tools.map(([cmd,s,label])=>'<button data-cmd="'+cmd+'" title="'+label+'" aria-label="'+label+'">'+s+'</button>').join('')+'</div>'+
-      '<div class="fe-paper">'+(page?'':'<textarea class="fe-title" maxlength="200" rows="2" placeholder="記事のタイトル" aria-label="タイトル"></textarea><figure hidden><img alt=""><figcaption></figcaption></figure>')+
+      '<div class="fe-paper">'+(page?'':'<textarea class="fe-title" maxlength="200" rows="2" placeholder="記事のタイトル" aria-label="タイトル"></textarea><figure hidden><img alt=""></figure>')+
       '<div class="fe-body" role="textbox" aria-label="本文" contenteditable="true"></div></div></div>'+
       (page?'':'<aside class="fe-card fe-side"><strong>記事の設定</strong><label>カテゴリー<select class="fe-cat">'+choices.map(c=>'<option value="'+esc(c)+'">'+esc(c)+(Object.hasOwn(categories,c)?'（'+categories[c]+'）':'')+'</option>').join('')+'</select></label>'+
       '<label>先頭の画像・サムネイル<img class="fe-thumb" alt="" hidden></label><small>転載許可や利用条件を確認した画像を選択。本文と一覧で同じ1枚を使う。</small><input type="file" accept="image/jpeg,image/png,image/webp" hidden>'+
       '<button data-act="choose">画像を選ぶ</button>'+(api.generate?'<button data-act="generate">AIで1枚作る</button>':'')+'<button data-act="remove">画像を外す</button>'+
-      '<label>一覧の概要<textarea class="fe-summary" rows="4" maxlength="500"></textarea></label><label>タグ（カンマ区切り）<input class="fe-tags" maxlength="200"></label><label>出典のURL<input type="url" class="fe-url" placeholder="https://"></label>'+
+      (api.autoSummary?'':'<label>一覧の概要<textarea class="fe-summary" rows="4" maxlength="500"></textarea></label>')+
+      '<label>タグ（カンマ区切り）<input class="fe-tags" maxlength="200"></label><label>出典のURL<input type="url" class="fe-url" placeholder="https://"></label>'+
       (api.extra||'')+'</aside>')+'</div>';
    const $=s=>host.querySelector(s),body=$('.fe-body'),status=$('.fe-state');
    // The two existing pages already have site-specific markup. Preserve their
@@ -49,17 +50,17 @@ window.FieldEditor=(()=>{
      $('figure').hidden=!image;
      $('.fe-thumb').hidden=!image;
      $('[data-act=remove]').hidden=!image;
-     $('figcaption').textContent=ai?'AIによるイメージ画像':'';
      for(const img of host.querySelectorAll('img'))if(image)img.src=image;else img.removeAttribute('src');
    }
    function value(){
      if(page)return {html:body.innerHTML};
      const html=clean(body.innerHTML);
-     return {html,body:body.innerText.trim(),title:$('.fe-title').value.trim(),summary:$('.fe-summary').value.trim(),
+     return {html,body:body.innerText.trim(),title:$('.fe-title').value.trim(),summary:api.autoSummary?(initial.summary||''):$('.fe-summary').value.trim(),
        category:$('.fe-cat').value,tags:$('.fe-tags').value.trim(),source:$('.fe-url').value.trim(),image,ai};
    }
    if(!page){
-     for(const key of ['title','summary','tags'])$('.fe-'+key).value=initial[key]||'';
+     for(const key of ['title','tags'])$('.fe-'+key).value=initial[key]||'';
+     if(!api.autoSummary)$('.fe-summary').value=initial.summary||'';
      $('.fe-cat').value=initial.category||choices[0];
      $('.fe-url').value=initial.source||'';$('.fe-url').readOnly=!!api.lockSource;
      setImage(image,ai);
