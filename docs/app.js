@@ -72,7 +72,9 @@ const editInfoBtn = document.getElementById("edit-info");
 // 状態
 // ===============================
 let adminMode = false;
-let adminToken = localStorage.getItem("adminToken") || "";
+try { localStorage.removeItem("adminToken"); } catch {}
+let sessionTimer, sessionVersion=0;
+
 let works = [];
 let displayedWorks = [];
 let currentIndex = 0;
@@ -102,16 +104,9 @@ let isMobileComposing = false;
 // ===============================
 // 共通処理
 // ===============================
-function authHeaders(extraHeaders = {}) {
-  return {
-    ...extraHeaders,
-    Authorization: `Bearer ${adminToken}`,
-  };
-}
-
 function requireAdminToken() {
-  if (!adminToken) {
-    alert("管理者ログインが必要です");
+  if (!adminMode) {
+    adminLogin();
     return false;
   }
 
@@ -231,57 +226,70 @@ function getCurrentKeyword() {
 // ===============================
 // 管理者ログイン
 // ===============================
-async function adminLogin() {
-  const password = prompt("管理者パスワードを入力してください");
-
-  if (!password) {
-    return;
-  }
-
-  try {
-    const res = await fetch(`${API_BASE}/login`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        password,
-      }),
-    });
-
-    if (!res.ok) {
-      alert("パスワードが違います");
-      return;
-    }
-
-    const data = await res.json();
-
-    adminToken = data.token || "";
-
-    localStorage.setItem("adminToken", adminToken);
-
-    adminMode = true;
-
-    document.body.classList.add("admin-mode");
-
-    alert("管理者モードに入りました");
-  } catch (error) {
-    console.error(error);
-    alert("ログインに失敗しました");
-  }
+const loginBox=document.getElementById("manager-login"),loginForm=document.getElementById("manager-form");
+const loginMessage=document.getElementById("manager-message");
+function adminLogin(){
+  loginMessage.textContent="";
+  loginBox.showModal();
+  loginForm.elements.password.focus();
 }
-
-function adminLogout() {
-  adminToken = "";
-
-  localStorage.removeItem("adminToken");
-
-  adminMode = false;
-
+function endSession(discard=false){
+  sessionVersion++;
+  clearTimeout(sessionTimer);
+  adminMode=false;
   document.body.classList.remove("admin-mode");
-
-  alert("管理者モードを終了しました");
+  if(discard){closeViewer();modal.classList.remove("open");uploadStepModal.classList.remove("open");}
 }
+function startSession(expires){
+  if(!Number.isFinite(expires)||expires*1000<=Date.now())return false;
+  clearTimeout(sessionTimer);
+  adminMode=true;
+  document.body.classList.add("admin-mode");
+  sessionTimer=setTimeout(()=>endSession(),Math.min(expires*1000-Date.now(),1800000));
+  return true;
+}
+async function manage(path,options={}){
+  const result=await fetch("/manage"+path,{...options,redirect:"error",credentials:"same-origin",cache:"no-store",
+    headers:{...options.headers,"X-Imalog":"manage"}});
+  if(result.status===401&&path!=="/login"&&path!=="/session")endSession();
+  return result;
+}
+loginBox.addEventListener("close",()=>loginForm.reset());
+document.getElementById("manager-cancel").onclick=()=>loginBox.close();
+loginBox.oncancel=e=>{if(loginForm.querySelector("button").disabled)e.preventDefault()};
+loginForm.onsubmit=async e=>{
+  e.preventDefault();
+  if(loginForm.querySelector("button").disabled)return;
+  sessionVersion++;
+  const body=JSON.stringify(Object.fromEntries(new FormData(loginForm)));
+  loginForm.reset();
+  loginMessage.textContent="確認中…";
+  for(const b of loginForm.elements)b.disabled=true;
+  try{
+    const res=await manage("/login",{method:"POST",headers:{"Content-Type":"application/json"},body});
+    if(res.ok&&startSession((await res.json()).expires)){loginBox.close();return}
+    loginMessage.textContent=res.status===429?"試行回数が多いため、5分待ってから試して":res.status===401?"パスワードと最新の認証コードを確認して":"ログインの設定を確認して";
+  }catch{loginMessage.textContent="接続できなかった。もう一度試して"}
+  finally{for(const b of loginForm.elements)b.disabled=false}
+};
+async function adminLogout(){
+  if((modal.classList.contains("open")||uploadStepModal.classList.contains("open"))&&!confirm("保存していない編集内容を破棄してログアウトする？"))return;
+  try{
+    if(!(await manage("/logout",{method:"POST"})).ok)throw Error();
+    endSession(true);
+    mobileMenuPanel.classList.remove("open");
+  }catch{alert("ログアウトを確認できなかった。通信が戻ったらもう一度試して")}
+}
+document.querySelectorAll(".sign-out").forEach(b=>b.onclick=adminLogout);
+async function restoreSession(){
+  const version=sessionVersion;
+  try{
+    const r=await manage("/session");
+    const data=r.ok?await r.json():null;
+    if(version===sessionVersion&&(!data||!startSession(data.expires)))endSession();
+  }catch{if(version===sessionVersion)endSession()}
+}
+window.addEventListener("pageshow",e=>{if(e.persisted)restoreSession()});
 
 // ロゴは通常クリックでHOMEへ戻り、短時間に4回クリックすると管理者モードを切り替える
 siteTitle.removeAttribute("title");
@@ -1422,15 +1430,14 @@ viewerSaveWork.addEventListener(
       .filter(Boolean);
 
     try {
-      const res = await fetch(
-        `${API_BASE}/works/${item.id}`,
+      const res = await manage(`/works/${encodeURIComponent(item.id)}`,
         {
           method: "PUT",
 
-          headers: authHeaders({
+          headers: {
             "Content-Type":
               "application/json",
-          }),
+          },
 
           body: JSON.stringify({
             title:
@@ -1494,11 +1501,9 @@ async function deleteWork(id) {
   }
 
   try {
-    const res = await fetch(
-      `${API_BASE}/works/${id}`,
+    const res = await manage(`/works/${encodeURIComponent(id)}`,
       {
         method: "DELETE",
-        headers: authHeaders(),
       },
     );
 
@@ -1864,15 +1869,14 @@ modalSave.addEventListener(
         : "/works-info";
 
     try {
-      const res = await fetch(
-        `${API_BASE}${endpoint}`,
+      const res = await manage(`${endpoint}`,
         {
           method: "PUT",
 
-          headers: authHeaders({
+          headers: {
             "Content-Type":
               "text/html",
-          }),
+          },
 
           body: modalTextarea.value,
         },
@@ -2107,11 +2111,9 @@ async function uploadAllFiles() {
     );
 
     try {
-      const res = await fetch(
-        `${API_BASE}/upload`,
+      const res = await manage(`/upload`,
         {
           method: "POST",
-          headers: authHeaders(),
           body: formData,
         },
       );
@@ -2168,13 +2170,7 @@ window.addEventListener("load", () => {
 
   showView(view);
 
-  if (adminToken) {
-    adminMode = true;
-
-    document.body.classList.add(
-      "admin-mode",
-    );
-  }
+  restoreSession();
 
   if (window.innerWidth <= 768) {
     enableDragSheet();

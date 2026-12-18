@@ -2,13 +2,23 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>MyPortfolio</title>
-<link rel="stylesheet" href="style.css?v=20260717-mobile-sheet-drag-v3" />
+<link rel="stylesheet" href="style.css?v=auth-2" />
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 
 <body>
+<dialog id="manager-login" aria-labelledby="manager-h">
+  <form id="manager-form" method="post" action="/manage/login">
+    <h2 id="manager-h">管理者ログイン</h2>
+    <label>パスワード<input required type="password" name="password" autocomplete="current-password" maxlength="512"></label>
+    <label>認証アプリの6桁の数字<input required type="text" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></label>
+    <p role="alert" id="manager-message"></p>
+    <div><button type="button" id="manager-cancel">閉じる</button><button type="submit">ログイン</button></div>
+  </form>
+</dialog>
 <!-- =============================== -->
 <!-- ローディングアニメーション -->
 <!-- =============================== -->
@@ -41,6 +51,7 @@
 <!-- スマホメニュー -->
 <!-- =============================== -->
 <div class="mobile-menu-panel">
+  <button type="button" class="admin-only sign-out">ログアウト</button>
   <a class="nav-item" href="#home" data-view="home">
     <span class="nav-label"><i class="fa-solid fa-house"></i>HOME</span>
   </a>
@@ -116,7 +127,7 @@
       <a class="consult-btn" href="https://works.do/R/ti/p/300885@himawari-fukushikai" target="_blank">
         ご相談はこちら
       </a>
-      <div id="admin-panel" class="admin-only">管理者モード</div>
+      <div id="admin-panel" class="admin-only">管理者モード<button type="button" class="sign-out">ログアウト</button></div>
     </div>
   </aside>
 
@@ -416,6 +427,6 @@
   </div>
 </div>
 
-<script src="app.js?v=20260717-mobile-sheet-drag-v3"></script>
+<script src="app.js?v=auth-2"></script>
 </body>
 </html>
