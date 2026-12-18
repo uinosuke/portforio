@@ -3479,15 +3479,3 @@ html.viewer-sheet-dragging body {
     box-shadow: 0 8px 12px rgba(255, 255, 255, 0.94);
   }
 }
-
-#manager-login{width:min(390px,92vw);border:0;border-radius:18px;padding:24px;color:#282225}
-#manager-login::backdrop{background:#20191b80}
-#manager-form h2{margin:0 0 16px;font-size:22px}
-#manager-form label{display:grid;gap:6px;margin:14px 0;font-size:14px}
-#manager-form input{font:inherit;font-size:16px;width:100%;min-width:0;padding:12px;border:1px solid #c6bdba;border-radius:9px}
-#manager-form div{display:flex;justify-content:flex-end;gap:12px}
-#manager-message{font-size:14px;color:#7d2030}
-#manager-form button,.sign-out{border:0;background:#f4f0ed;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
-#manager-form button[type=submit]{background:#7d2030;color:white}
-#manager-form button:disabled{opacity:.55}
-.sign-out{margin:6px auto;color:#7d2030}

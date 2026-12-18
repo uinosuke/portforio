@@ -5,7 +5,8 @@
 <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>MyPortfolio</title>
-<link rel="stylesheet" href="style.css?v=auth-2" />
+<link rel="stylesheet" href="style.css?v=fukutopi1" />
+<link rel="stylesheet" href="journal.css?v=fukutopi1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 
@@ -13,6 +14,7 @@
 <dialog id="manager-login" aria-labelledby="manager-h">
   <form id="manager-form" method="post" action="/manage/login">
     <h2 id="manager-h">管理者ログイン</h2>
+    <small>この端末でログインを保つ。共有の端末では使い終わったらログアウトして。</small>
     <label>パスワード<input required type="password" name="password" autocomplete="current-password" maxlength="512"></label>
     <label>認証アプリの6桁の数字<input required type="text" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></label>
     <p role="alert" id="manager-message"></p>
@@ -38,32 +40,33 @@
 
   <div class="search-box pc-search">
     <i class="fa-solid fa-magnifying-glass search-icon"></i>
-    <input id="search-input" type="text" placeholder="タイトル・タグ・概要を検索..." />
+    <input id="search-input" type="text" placeholder="作品・記事・タグを検索…" />
     <span id="search-clear">×</span>
   </div>
 
-  <div class="mobile-menu-btn" aria-label="メニューを開く">
+  <button type="button" class="mobile-menu-btn" aria-label="メニューを開く" aria-controls="mobile-nav" aria-expanded="false">
     <span></span><span></span><span></span>
-  </div>
+  </button>
 </header>
 
 <!-- =============================== -->
 <!-- スマホメニュー -->
 <!-- =============================== -->
-<div class="mobile-menu-panel">
+<div class="mobile-menu-panel" id="mobile-nav" inert>
   <button type="button" class="admin-only sign-out">ログアウト</button>
   <a class="nav-item" href="#home" data-view="home">
     <span class="nav-label"><i class="fa-solid fa-house"></i>HOME</span>
   </a>
 
-  <a class="nav-item" href="#gallery" data-view="gallery">
-    <span class="nav-label"><i class="fa-regular fa-images"></i>デザイン一覧</span>
-    <span id="mobile-gallery-count" class="nav-count">—</span>
-  </a>
-
+  <a class="nav-item" href="#journal" data-view="journal"><span class="nav-label"><i class="fa-solid fa-book-open"></i><span data-journal-name></span></span></a>
   <a class="nav-item" href="#recent" data-view="recent">
     <span class="nav-label"><i class="fa-regular fa-clock"></i>最近の制作</span>
     <span class="nav-meta"><span class="nav-new">NEW</span><span id="mobile-recent-count" class="nav-count">—</span></span>
+  </a>
+
+  <a class="nav-item" href="#gallery" data-view="gallery">
+    <span class="nav-label"><i class="fa-regular fa-images"></i>デザイン一覧</span>
+    <span id="mobile-gallery-count" class="nav-count">—</span>
   </a>
 <a class="nav-item" href="#about" data-view="about">
     <span class="nav-label"><i class="fa-regular fa-circle-user"></i>ABOUT</span>
@@ -80,7 +83,7 @@
   <div class="mobile-search-area">
     <div class="mobile-search-box">
       <i class="fa-solid fa-magnifying-glass search-icon"></i>
-      <input id="mobile-search-input" type="text" placeholder="検索..." />
+      <input id="mobile-search-input" type="search" aria-label="作品・記事・タグを検索" placeholder="作品・記事・タグを検索…" />
       <button id="mobile-search-btn">検索</button>
     </div>
   </div>
@@ -101,14 +104,15 @@
         <span class="nav-label"><i class="fa-solid fa-house"></i>HOME</span>
       </a>
 
-      <a class="nav-item" href="#gallery" data-view="gallery">
-        <span class="nav-label"><i class="fa-regular fa-images"></i>デザイン一覧</span>
-        <span id="gallery-count" class="nav-count">—</span>
-      </a>
-
+      <a class="nav-item" href="#journal" data-view="journal"><span class="nav-label"><i class="fa-solid fa-book-open"></i><span data-journal-name></span></span></a>
       <a class="nav-item" href="#recent" data-view="recent">
         <span class="nav-label"><i class="fa-regular fa-clock"></i>最近の制作</span>
         <span class="nav-meta"><span class="nav-new">NEW</span><span id="recent-count" class="nav-count">—</span></span>
+      </a>
+
+      <a class="nav-item" href="#gallery" data-view="gallery">
+        <span class="nav-label"><i class="fa-regular fa-images"></i>デザイン一覧</span>
+        <span id="gallery-count" class="nav-count">—</span>
       </a>
 <a class="nav-item" href="#about" data-view="about">
         <span class="nav-label"><i class="fa-regular fa-circle-user"></i>ABOUT</span>
@@ -135,6 +139,8 @@
   <!-- メイン -->
   <!-- =============================== -->
   <main class="main">
+    <section id="view-journal" class="view hidden"></section>
+    <section id="view-editor" class="view hidden"></section>
 
     <!-- HOME -->
     <section id="view-home" class="view hidden">
@@ -289,7 +295,7 @@
 
         <div class="about-profile-copy">
           <span class="view-eyebrow">PROFILE</span>
-          <h1>ABOUT</h1>
+          <div class="journal-heading"><h1>ABOUT</h1><button id="edit-about" class="admin-only journal-edit">本文を編集</button></div>
           <p>
             2025年より、印刷物や資料、PowerPoint、サイト制作などを通じて、
             各現場の「つくりたい」を見えるかたちにしています。
@@ -309,7 +315,6 @@
 
       <div class="text-panel about-content-panel">
         <div id="about-content"></div>
-        <button id="edit-about" class="admin-only text-edit-btn">編集</button>
       </div>
     </section>
 
@@ -321,11 +326,11 @@
           <h1>制作について</h1>
           <p>依頼から完成までの考え方や流れ。</p>
         </div>
+        <button id="edit-info" class="admin-only journal-edit">本文を編集</button>
       </div>
 
       <div class="text-panel">
         <div id="info-content"></div>
-        <button id="edit-info" class="admin-only text-edit-btn">編集</button>
       </div>
     </section>
 
@@ -396,20 +401,6 @@
 </div>
 
 <!-- =============================== -->
-<!-- 編集モーダル -->
-<!-- =============================== -->
-<div id="edit-modal" class="modal">
-  <div class="modal-content">
-    <h3 id="modal-title"></h3>
-    <textarea id="modal-textarea"></textarea>
-    <div class="modal-buttons">
-      <button class="modal-btn save" id="modal-save">保存</button>
-      <button class="modal-btn cancel" id="modal-cancel">キャンセル</button>
-    </div>
-  </div>
-</div>
-
-<!-- =============================== -->
 <!-- ステップ式アップロードモーダル -->
 <!-- =============================== -->
 <div id="upload-step-modal" class="modal">
@@ -427,6 +418,8 @@
   </div>
 </div>
 
-<script src="app.js?v=auth-2"></script>
+<script src="editor.js?v=fukutopi1"></script>
+<script src="app.js?v=fukutopi1"></script>
+<script src="journal.js?v=fukutopi1"></script>
 </body>
 </html>

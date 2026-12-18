@@ -36,11 +36,6 @@ const searchInput = document.getElementById("search-input");
 const searchClear = document.getElementById("search-clear");
 const mobileSearchInput = document.getElementById("mobile-search-input");
 const mobileSearchBtn = document.getElementById("mobile-search-btn");
-const modal = document.getElementById("edit-modal");
-const modalTitle = document.getElementById("modal-title");
-const modalTextarea = document.getElementById("modal-textarea");
-const modalSave = document.getElementById("modal-save");
-const modalCancel = document.getElementById("modal-cancel");
 const mobileMenuBtn = document.querySelector(".mobile-menu-btn");
 const mobileMenuPanel = document.querySelector(".mobile-menu-panel");
 const viewerRight = document.querySelector(".viewer-right");
@@ -74,7 +69,7 @@ const editInfoBtn = document.getElementById("edit-info");
 let adminMode = false;
 try { localStorage.removeItem("adminToken"); } catch {}
 let sessionTimer, sessionVersion=0;
-
+let isPcComposing=false, isMobileComposing=false;
 let works = [];
 let displayedWorks = [];
 let currentIndex = 0;
@@ -97,13 +92,6 @@ let uploadData = {
   description: "",
 };
 
-let editingPage = null;
-let isPcComposing = false;
-let isMobileComposing = false;
-
-// ===============================
-// 共通処理
-// ===============================
 function requireAdminToken() {
   if (!adminMode) {
     adminLogin();
@@ -238,14 +226,16 @@ function endSession(discard=false){
   clearTimeout(sessionTimer);
   adminMode=false;
   document.body.classList.remove("admin-mode");
-  if(discard){closeViewer();modal.classList.remove("open");uploadStepModal.classList.remove("open");}
+  if(discard){closeViewer();uploadStepModal.classList.remove("open")}
+  Journal.reset(discard);
 }
 function startSession(expires){
   if(!Number.isFinite(expires)||expires*1000<=Date.now())return false;
   clearTimeout(sessionTimer);
   adminMode=true;
   document.body.classList.add("admin-mode");
-  sessionTimer=setTimeout(()=>endSession(),Math.min(expires*1000-Date.now(),1800000));
+  if(location.hash==="#journal/manage")Journal.show();
+  sessionTimer=setTimeout(()=>{if(!document.hidden)restoreSession()},86400000);
   return true;
 }
 async function manage(path,options={}){
@@ -273,11 +263,11 @@ loginForm.onsubmit=async e=>{
   finally{for(const b of loginForm.elements)b.disabled=false}
 };
 async function adminLogout(){
-  if((modal.classList.contains("open")||uploadStepModal.classList.contains("open"))&&!confirm("保存していない編集内容を破棄してログアウトする？"))return;
+  if(currentView==="editor"&&!confirm("保存していない編集内容を破棄してログアウトする？"))return;
   try{
     if(!(await manage("/logout",{method:"POST"})).ok)throw Error();
     endSession(true);
-    mobileMenuPanel.classList.remove("open");
+    toggleMobile(false);
   }catch{alert("ログアウトを確認できなかった。通信が戻ったらもう一度試して")}
 }
 document.querySelectorAll(".sign-out").forEach(b=>b.onclick=adminLogout);
@@ -290,6 +280,7 @@ async function restoreSession(){
   }catch{if(version===sessionVersion)endSession()}
 }
 window.addEventListener("pageshow",e=>{if(e.persisted)restoreSession()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&adminMode)restoreSession()});
 
 // ロゴは通常クリックでHOMEへ戻り、短時間に4回クリックすると管理者モードを切り替える
 siteTitle.removeAttribute("title");
@@ -298,7 +289,7 @@ let logoClickCount = 0;
 let logoClickResetTimer = null;
 
 siteTitle.addEventListener("click", () => {
-  if (location.hash !== "#home") {
+  if (location.hash !== "#home" && currentView!=="editor") {
     location.hash = "#home";
   }
 
@@ -326,9 +317,17 @@ siteTitle.addEventListener("click", () => {
 // ===============================
 // スマホメニュー
 // ===============================
-mobileMenuBtn.addEventListener("click", () => {
-  mobileMenuPanel.classList.toggle("open");
+function toggleMobile(open) {
+  mobileMenuPanel.classList.toggle("open",open);
+  mobileMenuPanel.inert=!open;
+  mobileMenuBtn.setAttribute("aria-expanded",String(open));
+  mobileMenuBtn.setAttribute("aria-label",open?"メニューを閉じる":"メニューを開く");
+}
+mobileMenuBtn.addEventListener("click",()=>toggleMobile(!mobileMenuPanel.classList.contains("open")));
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&!mobileMenuPanel.inert){toggleMobile(false);mobileMenuBtn.focus()}
 });
+matchMedia("(max-width:768px)").addEventListener("change",ev=>{if(!ev.matches)toggleMobile(false)});
 
 // ===============================
 // ページ切り替え
@@ -338,6 +337,8 @@ function isWorksView(view) {
 }
 
 function showView(view) {
+  if (view.startsWith("journal/")) view="journal";
+  if (view==="editor" && !document.getElementById("view-editor").hasChildNodes()) view="journal";
   const requestedTarget = document.getElementById(`view-${view}`);
   const safeView = requestedTarget ? view : "gallery";
 
@@ -352,6 +353,7 @@ function showView(view) {
   if (target) {
     target.classList.remove("hidden");
   }
+  if (safeView==="journal") Journal.show();
 
   document
     .querySelectorAll(".nav-item[data-view]")
@@ -362,7 +364,7 @@ function showView(view) {
       );
     });
 
-  mobileMenuPanel.classList.remove("open");
+  toggleMobile(false);
 
   if (isWorksView(safeView)) {
     filterWorks(getCurrentKeyword());
@@ -667,6 +669,7 @@ function getActiveWorksList() {
 }
 
 function ensureWorksViewForSearch() {
+  if (currentView==="journal") return;
   if (isWorksView(currentView)) {
     return;
   }
@@ -1059,7 +1062,7 @@ function runPcSearch() {
   searchClear.style.display =
     keyword.trim() ? "block" : "none";
 
-  filterWorks(keyword);
+  Journal.search(keyword);
 }
 
 searchInput.addEventListener("compositionstart", () => {
@@ -1086,7 +1089,7 @@ searchClear.addEventListener("click", () => {
 
   searchClear.style.display = "none";
 
-  filterWorks("");
+  Journal.search("");
 
   searchInput.focus();
 });
@@ -1109,11 +1112,10 @@ mobileSearchBtn.addEventListener("click", () => {
   searchClear.style.display =
     keyword.trim() ? "block" : "none";
 
-  filterWorks(keyword);
-
-  mobileMenuPanel.classList.remove("open");
-
-  showView("gallery");
+  mobileSearchInput.blur();
+  toggleMobile(false);
+  window.scrollTo(0,0);
+  Journal.search(keyword);
 });
 
 mobileSearchInput.addEventListener("keydown", (event) => {
@@ -1430,7 +1432,8 @@ viewerSaveWork.addEventListener(
       .filter(Boolean);
 
     try {
-      const res = await manage(`/works/${encodeURIComponent(item.id)}`,
+      const res = await manage(
+        `/works/${encodeURIComponent(item.id)}`,
         {
           method: "PUT",
 
@@ -1501,7 +1504,8 @@ async function deleteWork(id) {
   }
 
   try {
-    const res = await manage(`/works/${encodeURIComponent(id)}`,
+    const res = await manage(
+      `/works/${encodeURIComponent(id)}`,
       {
         method: "DELETE",
       },
@@ -1759,6 +1763,7 @@ async function loadAbout() {
 
     if (element) {
       element.innerHTML = html;
+      element.dataset.ready="1";
     }
   } catch (error) {
     console.error(error);
@@ -1792,6 +1797,7 @@ async function loadInfo() {
 
     if (element) {
       element.innerHTML = html;
+      element.dataset.ready="1";
     }
   } catch (error) {
     console.error(error);
@@ -1801,111 +1807,8 @@ async function loadInfo() {
 // ===============================
 // ABOUT・制作について編集
 // ===============================
-function openTextEditor(type) {
-  if (!requireAdminToken()) {
-    return;
-  }
-
-  editingPage = type;
-
-  const contentElement =
-    type === "about"
-      ? document.getElementById(
-          "about-content",
-        )
-      : document.getElementById(
-          "info-content",
-        );
-
-  modalTitle.textContent =
-    type === "about"
-      ? "ABOUTを編集"
-      : "制作についてを編集";
-
-  modalTextarea.value =
-    contentElement
-      ? contentElement.innerHTML.trim()
-      : "";
-
-  modal.classList.add("open");
-}
-
-editAboutBtn.addEventListener(
-  "click",
-  () => {
-    openTextEditor("about");
-  },
-);
-
-editInfoBtn.addEventListener(
-  "click",
-  () => {
-    openTextEditor("info");
-  },
-);
-
-modalCancel.addEventListener(
-  "click",
-  () => {
-    modal.classList.remove("open");
-
-    editingPage = null;
-  },
-);
-
-modalSave.addEventListener(
-  "click",
-  async () => {
-    if (
-      !editingPage ||
-      !requireAdminToken()
-    ) {
-      return;
-    }
-
-    const endpoint =
-      editingPage === "about"
-        ? "/about"
-        : "/works-info";
-
-    try {
-      const res = await manage(`${endpoint}`,
-        {
-          method: "PUT",
-
-          headers: {
-            "Content-Type":
-              "text/html",
-          },
-
-          body: modalTextarea.value,
-        },
-      );
-
-      if (!res.ok) {
-        alert("保存に失敗しました");
-        return;
-      }
-
-      modal.classList.remove("open");
-
-      editingPage = null;
-
-      await loadAbout();
-      await loadInfo();
-
-      alert("保存しました");
-    } catch (error) {
-      console.error(error);
-
-      alert("保存に失敗しました");
-    }
-  },
-);
-
-// ===============================
-// アップロード
-// ===============================
+editAboutBtn.addEventListener("click",()=>Journal.editPage("about"));
+editInfoBtn.addEventListener("click",()=>Journal.editPage("info"));
 function saveCurrentUploadStepValue() {
   if (uploadStep === 0) {
     uploadData.title =
@@ -2111,7 +2014,8 @@ async function uploadAllFiles() {
     );
 
     try {
-      const res = await manage(`/upload`,
+      const res = await manage(
+        "/upload",
         {
           method: "POST",
           body: formData,
