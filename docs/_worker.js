@@ -86,6 +86,7 @@ async function handle({request:req,env:e}){
     return send(200,{expires:renew?now+ttl:session.expires},renew?sid:undefined);
   }
   if(!token&&!(path==="/articles"&&req.method==="POST"))return send(403);
+  if(path==="/analytics"&&req.method==="GET")return analytics(e.ARTICLES);
   if(path==="/articles"||path.startsWith("/articles/"))return articles(req,e,true);
   if(!((path==="/upload"&&req.method==="POST")||
      (["/about","/works-info"].includes(path)&&req.method==="PUT")||
@@ -112,6 +113,42 @@ const join=" FROM posts p JOIN editions e ON e.post_id=p.id ";
 const excerpt="COALESCE(NULLIF(e.summary,''),substr(p.body,1,130) || CASE WHEN length(p.body)>130 THEN '…' ELSE '' END)";
 const fields="p.id,p.title,p.created,p.visible,p.revision,e.category,e.tags,e.ai,"+excerpt+" AS summary,length(e.image)>0 AS hasImage";
 const site="imarogu";
+// One counter per day and destination. Never store visitor identifiers or raw URLs.
+const japanDay=ms=>new Date(ms+9*3600000).toISOString().slice(0,10);
+async function withViews(db,query){
+  try{return await query()}catch(error){
+    // Existing journal databases predate analytics.
+    if(!/no such table: (?:main\.)?site_views\b/i.test(String(error)))throw error;
+    await db.prepare("CREATE TABLE IF NOT EXISTS site_views (day TEXT NOT NULL, page TEXT NOT NULL, article TEXT NOT NULL, views INTEGER NOT NULL, PRIMARY KEY(day,page,article)) WITHOUT ROWID").run();
+    return query();
+  }
+}
+async function recordView(request,env,route){
+  if(request.headers.get("Origin")!==env.SITE_ORIGIN||request.headers.get("X-Imalog")!=="view")return fail(403);
+  if(new URL(request.url).search||Number(request.headers.get("Content-Length"))>0)return fail(400);
+  const [, ,page,article=""]=route.split("/");
+  if(page==="article"?!uuid.test(article):!["home","journal","recent","gallery","about","info","work"].includes(page)||article)return fail(400);
+  if(route!=="/view/"+page+(article?"/"+article:""))return fail(400);
+  const done=()=>new Response(null,{status:204,headers:{"Cache-Control":"no-store"}});
+  if(/(?:^|;\s*)__Host-imalog=/.test(request.headers.get("Cookie")||""))return done();
+  const db=env.ARTICLES,params=[japanDay(Date.now()),page,article];
+  let sql="INSERT INTO site_views(day,page,article,views) SELECT ?,?,?,1";
+  if(article){
+    sql+=" WHERE EXISTS(SELECT 1"+join+" WHERE p.site=? AND p.id=? AND p.visible=1)";
+    params.push(site,article);
+  }
+  await withViews(db,()=>db.prepare(sql+" ON CONFLICT(day,page,article) DO UPDATE SET views=views+1").bind(...params).run());
+  return done();
+}
+async function analytics(db){
+  const now=Date.now(),today=japanDay(now);
+  const rows=await withViews(db,()=>db.prepare(
+    "SELECT v.day,v.page,v.views,p.id,p.title FROM site_views v "+
+    "LEFT JOIN posts p ON p.id=v.article AND p.site=? "+
+    "WHERE v.day BETWEEN ? AND ? ORDER BY v.day"
+  ).bind(site,japanDay(now-29*86400000),today).all());
+  return reply({today,rows:rows.results});
+}
 function values(v){
   if(!v || typeof v!=="object")return;
   const {title,body,category="Stories",summary="",tags="",html="",image="",source=""}=v;
@@ -134,6 +171,7 @@ async function articles(request,env,admin=false){
   const prefix=admin?"/manage/articles":"/journal-api";
   if(path!==prefix&&!path.startsWith(prefix+"/"))return fail(404);
   const route=path.slice(prefix.length),method=request.method;
+  if(!admin&&method==="POST"&&route.startsWith("/view/"))return recordView(request,env,route);
   const clause=" WHERE p.site=?"+(admin?"":" AND p.visible=1");
   const stmt=(sql,...params)=>db.prepare(sql).bind(...params);
   const link=id=>reply({id,url:env.SITE_ORIGIN+"/#journal/"+id});

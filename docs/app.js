@@ -226,6 +226,11 @@ function endSession(discard=false){
   clearTimeout(sessionTimer);
   adminMode=false;
   document.body.classList.remove("admin-mode");
+  Analytics.clear();
+  if(currentView==="analytics"){
+    history.replaceState(null,"","#home");
+    showView("home",false);
+  }
   if(discard){closeViewer();uploadStepModal.classList.remove("open")}
   Journal.reset(discard);
 }
@@ -279,8 +284,16 @@ async function restoreSession(){
     if(version===sessionVersion&&(!data||!startSession(data.expires)))endSession();
   }catch{if(version===sessionVersion)endSession()}
 }
-window.addEventListener("pageshow",e=>{if(e.persisted)restoreSession()});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&adminMode)restoreSession()});
+window.addEventListener("pagehide",()=>Analytics.clear());
+window.addEventListener("pageshow",e=>{if(e.persisted)restoreSession().then(()=>{
+  if(adminMode&&currentView==="analytics")Analytics.show();
+})});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)Analytics.clear();
+  else if(adminMode)restoreSession().then(()=>{
+    if(adminMode&&currentView==="analytics")Analytics.show();
+  });
+});
 
 // ロゴは通常クリックでHOMEへ戻り、短時間に4回クリックすると管理者モードを切り替える
 siteTitle.removeAttribute("title");
@@ -336,7 +349,14 @@ function isWorksView(view) {
   return view === "gallery" || view === "recent";
 }
 
-function showView(view) {
+function showView(view,track=true) {
+  if(view==="analytics"&&!adminMode){
+    history.replaceState(null,"","#home");
+    view="home";
+    track=false;
+  }
+  if(currentView==="analytics")Analytics.clear();
+  Analytics.navigate(track?view:"");
   if (view.startsWith("journal/")) view="journal";
   if (view==="editor" && !document.getElementById("view-editor").hasChildNodes()) view="journal";
   const requestedTarget = document.getElementById(`view-${view}`);
@@ -354,6 +374,7 @@ function showView(view) {
     target.classList.remove("hidden");
   }
   if (safeView==="journal") Journal.show();
+  if (safeView==="analytics") Analytics.show();
 
   document
     .querySelectorAll(".nav-item[data-view]")
@@ -1271,6 +1292,7 @@ function openViewer(index) {
   closeViewerEditForm();
 
   viewer.classList.add("open");
+  Analytics.record("work");
 
   if (window.innerWidth <= 768) {
     viewerLeft.style.display = "flex";
@@ -2072,9 +2094,10 @@ window.addEventListener("load", () => {
     location.hash.replace("#", "") ||
     "gallery";
 
-  showView(view);
-
-  restoreSession();
+  const session=restoreSession();
+  if(view==="analytics"){
+    session.then(()=>{if(location.hash==="#analytics")showView("analytics")});
+  }else showView(view);
 
   if (window.innerWidth <= 768) {
     enableDragSheet();
@@ -2085,3 +2108,140 @@ window.addEventListener("load", () => {
   loadAbout();
   loadInfo();
 });
+
+// Public views are counted on navigation, never on filtering or layout changes.
+const Analytics=(()=>{
+  const root=document.getElementById("view-analytics");
+  const pages={home:"HOME",gallery:"デザイン一覧",recent:"最近の制作",journal:"福トピ一覧",article:"福トピの記事",about:"ABOUT",info:"制作について"};
+  const number=n=>n.toLocaleString("ja-JP");
+  const dateLabel=d=>Number(d.slice(5,7))+"/"+Number(d.slice(-2));
+  let lastRoute="",articleCounted=false,version=0,period=7;
+  function record(path){
+    if(adminMode)return;
+    fetch("/journal-api/view/"+path,{method:"POST",headers:{"X-Imalog":"view"},
+      credentials:"same-origin",keepalive:true,redirect:"error"}).catch(()=>{});
+  }
+  function navigate(route){
+    if(lastRoute===route)return;
+    lastRoute=route;
+    articleCounted=false;
+    if(Object.hasOwn(pages,route)&&route!=="article")record(route);
+  }
+  function article(id){
+    if(lastRoute!=="journal/"+id||articleCounted)return;
+    articleCounted=true;
+    record("article/"+encodeURIComponent(id));
+  }
+  function clear(){
+    version++;
+    root.replaceChildren();
+  }
+  function node(parent,tag,cls,text){
+    const el=document.createElement(tag);
+    if(cls)el.className=cls;
+    if(text!==undefined)el.textContent=text;
+    parent.append(el);
+    return el;
+  }
+  function ranking(parent,title,items){
+    const box=node(parent,"section","stats-panel");
+    node(box,"h2","",title);
+    const list=items.filter(i=>i.count).sort((a,b)=>b.count-a.count).slice(0,5);
+    if(!list.length)node(box,"p","stats-note","この期間の閲覧はまだありません");
+    for(const item of list){
+      const row=node(box,"div","stats-row");
+      node(row,"span","",item.label);
+      node(row,"strong","",number(item.count)+"回");
+      node(row,"i","").style.width=(item.count/list[0].count*100)+"%";
+    }
+  }
+  function draw(body,{today,rows}){
+    const daily=new Map(),totals=new Map(),posts=new Map();
+    for(let i=period-1;i>=0;i--){
+      const d=new Date(Date.parse(today)-86400000*i).toISOString().slice(0,10);
+      daily.set(d,0);
+    }
+    for(const {day,page,views,id,title} of rows){
+      if(!daily.has(day))continue;
+      totals.set(page,(totals.get(page)||0)+views);
+      if(page!=="work")daily.set(day,daily.get(day)+views);
+      if(page==="article"&&id){
+        const item=posts.get(id)||{label:title,count:0};
+        item.count+=views;
+        posts.set(id,item);
+      }
+    }
+    const total=[...daily.values()].reduce((a,b)=>a+b,0);
+    body.replaceChildren();
+    const metrics=node(body,"div","stats-metrics");
+    for(const [label,count] of [["今日の閲覧",daily.get(today)],["直近"+period+"日間の閲覧",total],
+      ["記事が読まれた回数",totals.get("article")||0],["作品を拡大した回数",totals.get("work")||0]]){
+      const card=node(metrics,"div","stats-panel");
+      node(card,"span","",label);
+      const value=node(card,"strong","",number(count));
+      node(value,"small","","回");
+    }
+    const chart=node(body,"section","stats-panel");
+    const head=node(chart,"div","stats-head");
+    node(head,"h2","","日ごとの閲覧数");
+    const detail=node(head,"span","stats-detail");
+    const bars=node(chart,"div","stats-bars");
+    const max=Math.max(1,...daily.values());
+    let i=0;
+    for(const [day,count] of daily){
+      const label=dateLabel(day),value=label+"　"+number(count)+"回";
+      const bar=node(bars,"button","");
+      bar.type="button";
+      bar.setAttribute("aria-label",value);
+      const fill=node(bar,"i","");
+      fill.style.height=(count?Math.max(3,100*count/max):0)+"%";
+      if(period===7||i%7===0&&i<period-3||day===today)node(bar,"span","",label);
+      bar.onclick=bar.onfocus=bar.onmouseenter=()=>{
+        bars.querySelector(".picked")?.classList.remove("picked");
+        bar.classList.add("picked");
+        detail.textContent=value;
+      };
+      if(day===today)bar.onclick();
+      i++;
+    }
+    const ranks=node(body,"div","stats-ranks");
+    ranking(ranks,"よく見られたページ",Object.entries(pages).map(([page,label])=>({label,count:totals.get(page)})));
+    ranking(ranks,"よく読まれた福トピ",[...posts.values()]);
+    node(body,"p","stats-note","日本時間で集計。管理者の閲覧と作品の拡大は、ページの閲覧数に含めていません。");
+  }
+  async function show(){
+    if(!adminMode||currentView!=="analytics")return;
+    clear();
+    const ticket=version;
+    const active=()=>ticket===version&&adminMode&&currentView==="analytics";
+    const header=node(root,"div","stats-head");
+    node(header,"h1","","アナリティクス");
+    const controls=node(header,"div","stats-controls");
+    const body=node(root,"div","stats-body");
+    node(body,"p","stats-note","集計中…");
+    try{
+      const response=await manage("/analytics");
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(!active())return;
+      function select(days){
+        period=days;
+        for(const btn of controls.querySelectorAll("[data-days]"))btn.setAttribute("aria-pressed",String(+btn.dataset.days===days));
+        draw(body,data);
+      }
+      for(const days of [7,30]){
+        const btn=node(controls,"button","",days+"日間");
+        btn.dataset.days=days;
+        btn.onclick=()=>select(days);
+      }
+      node(controls,"button","stats-refresh","更新").onclick=show;
+      select(period);
+    }catch{
+      if(!active())return;
+      controls.replaceChildren();
+      body.textContent="集計を読み込めなかった";
+      node(controls,"button","","再読み込み").onclick=show;
+    }
+  }
+  return {navigate,article,record,clear,show};
+})();
