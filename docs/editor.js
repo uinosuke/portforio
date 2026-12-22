@@ -18,6 +18,41 @@ window.FieldEditor=(()=>{
    };
    return Array.from(t.content.childNodes,visit).join('');
  }
+ // The outline exists only in reading views. It never enters article HTML,
+ // text, word counts or the hash used by the site's router.
+ function outline(body){
+   const heads=[...body.querySelectorAll(':scope > h2')].filter(h=>h.textContent.trim());
+   if(heads.length<2)return;
+   const box=document.createElement('details');
+   box.className='jr-outline';
+   box.open=true;
+   const summary=document.createElement('summary');
+   summary.textContent='目次';
+   box.append(summary);
+   for(const [i,h] of heads.entries()){
+     add(h,i+1);
+     for(let next=h.nextElementSibling;next&&next.localName!=='h2';next=next.nextElementSibling){
+       if(next.localName==='h3'&&next.textContent.trim())add(next);
+     }
+   }
+   function add(heading,index){
+     const button=document.createElement('button');
+     button.type='button';
+     if(index){
+       const number=document.createElement('span');
+       number.textContent=String(index);
+       button.append(number);
+     }else button.className='jr-sub';
+     button.append(document.createTextNode(heading.textContent.trim()));
+     button.onclick=()=>{
+       heading.tabIndex=-1;
+       heading.focus({preventScroll:true});
+       heading.scrollIntoView({block:'start'});
+     };
+     box.append(button);
+   }
+   heads[0].before(box);
+ }
  function mount(host,initial,api){
    const page=!!api.fixed;
    const choices=[...new Set([...(api.restrictCategories?[]:Object.keys(categories)),...(api.categories||[]),initial.category].filter(Boolean))];
@@ -28,9 +63,9 @@ window.FieldEditor=(()=>{
    host.innerHTML='<div class="fe-top"><button data-act="back">← 戻る</button><span class="fe-state" role="status"></span></div>'+
      '<div class="fe-actions"><h1>'+esc(api.heading)+'</h1><button data-act="preview">プレビュー</button>'+
      (api.save?'<button data-act="save">下書き保存</button>':'')+'<button class="fe-main" data-act="post">'+esc(api.postLabel||(page?'変更を保存':'投稿する'))+'</button></div>'+
-     '<div class="fe-layout '+(page?'fixed':'')+'"><div class="fe-card"><div class="fe-tools"><select aria-label="書式"><option value="p">段落</option><option value="h2">見出し 2</option><option value="h3">見出し 3</option></select>'+
+     '<div class="fe-layout '+(page?'fixed':'')+'"><div class="fe-card"><div class="fe-tools"><select aria-label="書式"><option value="p">本文</option><option value="h2">大見出し（H2）</option><option value="h3">小見出し（H3）</option></select>'+
       tools.map(([cmd,s,label])=>'<button data-cmd="'+cmd+'" title="'+label+'" aria-label="'+label+'">'+s+'</button>').join('')+'</div>'+
-      '<div class="fe-paper">'+(page?'':'<textarea class="fe-title" maxlength="200" rows="2" placeholder="記事のタイトル" aria-label="タイトル"></textarea><figure hidden><img alt=""></figure>')+
+      '<div class="fe-paper">'+(page?'':'<textarea class="fe-title" maxlength="200" rows="2" placeholder="記事のタイトル（H1）" aria-label="タイトル"></textarea><figure hidden><img alt=""></figure>')+
       '<div class="fe-body" role="textbox" aria-label="本文" contenteditable="true"></div></div></div>'+
       (page?'':'<aside class="fe-card fe-side"><strong>記事の設定</strong><label>カテゴリー<select class="fe-cat">'+choices.map(c=>'<option value="'+esc(c)+'">'+esc(c)+(Object.hasOwn(categories,c)?'（'+categories[c]+'）':'')+'</option>').join('')+'</select></label>'+
       '<label>先頭の画像・サムネイル<img class="fe-thumb" alt="" hidden></label><small>転載許可や利用条件を確認した画像を選択。本文と一覧で同じ1枚を使う。</small><input type="file" accept="image/jpeg,image/png,image/webp" hidden>'+
@@ -52,10 +87,11 @@ window.FieldEditor=(()=>{
      $('[data-act=remove]').hidden=!image;
      for(const img of host.querySelectorAll('img'))if(image)img.src=image;else img.removeAttribute('src');
    }
+   let reading,previewText,previewTitle;
    function value(){
      if(page)return {html:body.innerHTML};
      const html=clean(body.innerHTML);
-     return {html,body:body.innerText.trim(),title:$('.fe-title').value.trim(),summary:api.autoSummary?(initial.summary||''):$('.fe-summary').value.trim(),
+     return {html,body:reading?previewText:body.innerText.trim(),title:$('.fe-title').value.trim(),summary:api.autoSummary?(initial.summary||''):$('.fe-summary').value.trim(),
        category:$('.fe-cat').value,tags:$('.fe-tags').value.trim(),source:$('.fe-url').value.trim(),image,ai};
    }
    if(!page){
@@ -95,6 +131,23 @@ window.FieldEditor=(()=>{
      if(act==='preview'){
        preview=!preview;host.classList.toggle('fe-preview',preview);
        body.contentEditable=String(!preview);if(!page)$('.fe-title').readOnly=preview;
+       if(!page&&preview){
+         previewText=body.innerText.trim();
+         reading=document.createElement('div');
+         reading.className='fe-body jr-reading';
+         reading.innerHTML=clean(body.innerHTML);
+         outline(reading);
+         previewTitle=document.createElement('h1');
+         previewTitle.className='jr-preview-title';
+         previewTitle.textContent=$('.fe-title').value;
+         $('.fe-title').hidden=true;
+         $('.fe-title').after(previewTitle);
+         body.hidden=true;
+         body.after(reading);
+       }else if(reading){
+         reading.remove();reading=null;body.hidden=false;
+         previewTitle.remove();$('.fe-title').hidden=false;
+       }
        b.textContent=preview?'編集に戻る':'プレビュー';return;
      }
      if(act==='choose')return $('input[type=file]').click();
@@ -114,5 +167,5 @@ window.FieldEditor=(()=>{
    };
    return {value,setImage};
  }
- return {mount,clean,esc,blocks,categories};
+ return {mount,clean,esc,blocks,categories,outline};
 })();

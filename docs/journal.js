@@ -149,6 +149,7 @@ const Journal=(()=>{
         (post.hasImage?'<figure>'+thumb(post)+'</figure>':'')+
         '<div class="fe-body">'+clean(post.html||blocks(post.body))+'</div>'+
         (/^https:\/\/\S+$/.test(post.source)?'<a rel="noopener noreferrer" target="_blank" href="'+esc(post.source)+'">出典を読む ↗</a>':'')+'</article>';
+       FieldEditor.outline(root.querySelector('.jr-detail .fe-body'));
        if(currentView==='journal'&&location.hash==='#journal/'+post.id)Analytics.article(post.id);
        load().then(rows=>{
           if(n!==version||currentView!=='journal')return;

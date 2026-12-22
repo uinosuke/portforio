@@ -50,6 +50,54 @@
 .fe figcaption,.jr-detail figcaption{color:var(--secondary);font-size:12px;margin-top:4px}
 .fe-body{line-height:1.95;overflow-wrap:anywhere;font-size:16px}.fe-body[contenteditable=true]{min-height:310px}
 .fe-body h2{font-size:22px;line-height:1.5}.fe-body blockquote{color:var(--secondary);margin:15px 0;padding:5px 1em;border-left:4px solid var(--line)}
+/* Fukutopi article typography. Keep fixed pages and other site content alone. */
+:is(.fe-layout:not(.fixed),.jr-detail,.fe-read,.changes) .fe-body:has(>h2){
+  --wine:var(--portfolio-accent,#7a1f2c);
+  --rule:color-mix(in srgb,var(--wine) 32%,var(--paper));
+  --wash:color-mix(in srgb,var(--wine) 5%,var(--paper));
+  line-height:2;letter-spacing:.025em;
+}
+.jr-preview-title,.changes [data-part=title]{font-size:clamp(22px,2.45vw,29px);line-height:1.5;margin:0 0 .9em}
+.fe-body:has(>h2)>.jr-outline{
+  border:1px solid var(--rule);border-top:4px solid var(--wine);border-radius:10px;
+  padding:12px clamp(12px,3vw,24px);background:var(--wash);margin:26px 0;
+}
+.jr-outline summary{cursor:pointer;font-size:16px;font-weight:700;line-height:2;list-style:none}
+.jr-outline summary::-webkit-details-marker{display:none}
+.jr-outline summary::after{content:"開く ＋";float:right;font-weight:500;font-size:13px;color:var(--secondary)}
+.jr-outline[open] summary::after{content:"閉じる −"}
+:is(.fe,#view-journal) .jr-outline button{
+  display:flex;align-items:center;gap:12px;width:100%;padding:8px 0;text-align:left;
+  border:0;border-radius:0;background:none;color:inherit;font:inherit;font-weight:600;
+  font-size:15px;line-height:1.55;cursor:pointer;white-space:normal;overflow-wrap:anywhere;
+}
+:is(.fe,#view-journal) .jr-outline button+button:not(.jr-sub){border-top:1px solid var(--rule)}
+:is(.fe,#view-journal) .jr-outline button.jr-sub{
+  padding:5px 0 9px 38px;min-height:32px;font-size:14px;font-weight:400;
+}
+.jr-outline button span{
+  display:grid;place-items:center;flex:none;width:26px;height:26px;font-size:14px;
+  background:var(--wine);color:white;border-radius:50%;font-variant-numeric:tabular-nums;
+}
+.jr-outline button:hover{text-decoration:underline;text-underline-offset:4px}
+:is(.fe-layout:not(.fixed),.jr-detail,.fe-read,.changes) .fe-body>h2{
+  margin:1.55em 0 .85em;padding:.6em .95em;color:white;background:var(--wine);
+  border-radius:7px;font-size:clamp(18px,2vw,21px);font-weight:700;line-height:1.55;
+  scroll-margin-block-start:max(120px,12vh);letter-spacing:.025em;
+}
+:is(.fe-layout:not(.fixed),.jr-detail,.fe-read,.changes) .fe-body:has(>h2)>h3{
+  margin:1.5em 0 .65em;padding-left:.7em;border-left:4px solid var(--wine);
+  color:inherit;font-size:18px;font-weight:700;line-height:1.55;scroll-margin-block-start:max(120px,12vh);
+}
+:is(.fe-layout:not(.fixed),.jr-detail,.fe-read,.changes) .fe-body:has(>h2) :is(p,li) :is(strong,b){
+  font-weight:700;color:inherit;font-size:inherit;
+  background:linear-gradient(transparent 67%,color-mix(in srgb,var(--portfolio-accent-light,#a44a58) 23%,transparent) 67%);
+}
+:is(.fe-layout:not(.fixed),.jr-detail,.fe-read,.changes) .fe-body:has(>h2)>ul{
+  border:1px solid var(--rule);background:var(--wash);border-radius:8px;
+  margin:1.35em 0;padding:.8em 1em .8em 2.3em;
+}
+.fe-body:has(>h2)>ul li::marker{color:var(--portfolio-accent-light,#a44a58)}
 .fe-body a,.jr-detail a{color:var(--primary);text-decoration:underline}.fe-body ul,.fe-body ol{padding-left:1.7em}
 .fe-side{padding:19px;display:grid;gap:12px}.fe-side strong{font-size:17px;border-bottom:1px solid var(--line);padding-bottom:12px}
 .fe-side label{display:grid;gap:6px;font-size:14px;min-width:0}
