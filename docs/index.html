@@ -2,7 +2,11 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8" />
-<meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-IJA1yY/2bFNWYjwWutIU1PTPqSzyC5Qv3IiVP1Z4jMc='; object-src 'none'; base-uri 'none'; form-action 'self'">
+<script>if (location.hostname === "uinosuke.github.io" && /^\/portforio(?:\/|$)/.test(location.pathname)) {
+  const section = /^#(?:home|recent|gallery|journal(?:\/(?:manage|[0-9a-f-]{36}))?|about|info|analytics)$/i.test(location.hash) ? location.hash : "";
+  location.replace("https://portforio-yi6.pages.dev/" + section);
+}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>MyPortfolio</title>
 <link rel="stylesheet" href="style.css?v=imalog5" />
@@ -11,6 +15,7 @@
 </head>
 
 <body>
+<noscript><p><a href="https://portforio-yi6.pages.dev/" rel="noreferrer">いまろぐを開く</a>（表示にはJavaScriptが必要です）</p></noscript>
 <dialog id="manager-login" aria-labelledby="manager-h">
   <form id="manager-form" method="post" action="/manage/login">
     <h2 id="manager-h">管理者ログイン</h2>
